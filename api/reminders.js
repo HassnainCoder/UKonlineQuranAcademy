@@ -19,6 +19,10 @@ module.exports = async (req, res) => {
     return res.status(503).json({ error: "Reminder service is not configured" });
   }
 
+  const escapeHtml = value => String(value ?? "").replace(/[&<>"']/g, char => ({
+    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+  })[char]);
+
   const supabaseHeaders = {
     apikey: serviceKey,
     Authorization: `Bearer ${serviceKey}`,
@@ -50,7 +54,6 @@ module.exports = async (req, res) => {
 
     for (const lesson of classes) {
       const recipients = [lesson.student, lesson.teacher].filter(person => person?.email);
-      let classSent = 0;
       let classFailed = false;
 
       for (const person of recipients) {
@@ -70,8 +73,8 @@ module.exports = async (req, res) => {
           body: JSON.stringify({
             from: fromEmail,
             to: person.email,
-            subject: `Class reminder: ${lesson.title}`,
-            html: `<p>Assalamu alaikum ${String(person.name || "there")},</p><p>Your class <b>${String(lesson.title || "Quran class")}</b> is scheduled for ${when} (${timezone}).</p>`
+            subject: `Class reminder: ${String(lesson.title || "Quran class")}`,
+            html: `<p>Assalamu alaikum ${escapeHtml(person.name || "there")},</p><p>Your class <b>${escapeHtml(lesson.title || "Quran class")}</b> is scheduled for ${escapeHtml(when)} (${escapeHtml(timezone)}).</p>`
           })
         });
 
@@ -79,13 +82,12 @@ module.exports = async (req, res) => {
           classFailed = true;
           failed++;
         } else {
-          classSent++;
           sent++;
         }
       }
 
-      // Keep the class eligible for retry if any email failed. This can cause a
-      // duplicate to a recipient whose email succeeded during a partial failure.
+      // Keep the class eligible for retry if any email failed. A partial failure
+      // can duplicate a message already delivered to the other recipient.
       if (!classFailed) {
         const updateResponse = await fetch(
           `${supabaseUrl}/rest/v1/classes?id=eq.${encodeURIComponent(lesson.id)}&reminded=eq.false`,
