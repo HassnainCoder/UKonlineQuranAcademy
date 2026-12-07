@@ -23,7 +23,7 @@ table{width:100%;border-collapse:collapse;background:#fff;font-size:14px}th,td{p
 .ok{background:#dff3e6;padding:12px;border-radius:8px}.err{background:#fde4e1;padding:12px;border-radius:8px}.scroll{overflow-x:auto}
 .tag{padding:2px 10px;border-radius:99px;background:#dbe5e3;font-size:13px}.tag.done{background:#cfeedd}.tag.absent,.tag.cancelled{background:#fbd9d4}
 .row{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;align-items:center}
-iframe{width:100%;height:78vh;border:0;border-radius:10px;background:#000}:focus-visible{outline:3px solid var(--s);outline-offset:2px}
+#jitsi-host{width:100%;height:78vh;min-height:420px;border:0;border-radius:10px;overflow:hidden;background:#000}#jitsi-host iframe{width:100%;height:100%;border:0;border-radius:10px;background:#000}iframe{width:100%;height:78vh;border:0;border-radius:10px;background:#000}:focus-visible{outline:3px solid var(--s);outline-offset:2px}
 html{scroll-behavior:smooth}html[lang=ur] body{font-family:"Noto Nastaliq Urdu",Figtree,serif;line-height:2}html[lang=ur] h1,html[lang=ur] h2,html[lang=ur] h3{font-family:"Noto Nastaliq Urdu",Amiri,serif;line-height:1.9}
 .btn.ghost{background:transparent;color:#fff;border:2px solid #ffffff55}.hg{display:grid;grid-template-columns:1.3fr 1fr;gap:30px;align-items:center}
 .iqra{text-align:center;border:1px solid #ffffff2e;border-radius:50% 50% 12px 12px;padding:40px 20px;background:radial-gradient(circle at 50% 30%,#1c5a52,#0b2f2a)}
@@ -222,12 +222,48 @@ if($("#cf"))$("#cf").onsubmit=async e=>{e.preventDefault();const fd=new FormData
 for(let i=0;i<(days.length?w*7:1);i++){const dt=new Date(st.getTime()+i*864e5);if(days.length&&!days.includes(dt.getUTCDay()))continue;rows.push({title:fd.get("title"),teacher_id:fd.get("teacher_id"),student_id:fd.get("student_id"),starts_at:toUtc(dt.toISOString().slice(0,10),fd.get("time"),me.timezone),series_id:days.length?sid:null,duration_min:+fd.get("dur")||30})}
 const {error}=await db.from("classes").insert(rows);if(error)toast(error.message,"err");admin("classes")}}
 
-async function room(id){if(!me){location.hash="#/login";return}
-const {data}=await db.from("classes").select("title").eq("room",id).maybeSingle();
-if(!data){app.innerHTML=head()+`<div class="wrap"><p class="err">Class not found, or you are not part of it.</p></div>`;bindLo();return}
-let src=`https://${VIDEO_DOMAIN}/NoorQuran-${id}#userInfo.displayName=${encodeURIComponent(JSON.stringify(me.name))}&config.prejoinPageEnabled=false`;
-try{const {data:{session}}=await db.auth.getSession();const r=await fetch("/api/video?room="+id,{headers:{Authorization:"Bearer "+session.access_token}});if(r.ok)src=(await r.json()).url}catch(e){}
-app.innerHTML=head()+`<div class="wrap"><div class="row"><h2>${esc(data.title)}</h2><a class="btn sm alt" href="#/app">Back</a></div><iframe allow="camera;microphone;display-capture;fullscreen" src="${src}"></iframe></div>`;bindLo()}
+async function room(id){
+if(!me){location.hash="#/login";return}
+if(!/^[a-f0-9]{32}$/.test(id)){app.innerHTML=head()+`<div class="wrap"><p class="err">Invalid class link.</p></div>`;bindLo();return}
+const {data:cls,error}=await db.from("classes").select("title,status").eq("room",id).maybeSingle();
+if(error||!cls){app.innerHTML=head()+`<div class="wrap"><p class="err">Class not found, or you are not allowed to join it.</p></div>`;bindLo();return}
+if(cls.status!=="scheduled"){app.innerHTML=head()+`<div class="wrap"><p class="err">This class is not currently scheduled. Please contact your teacher or admin.</p><a class="btn alt" href="#/app">Back to dashboard</a></div>`;bindLo();return}
+if(window.academyJitsi){try{window.academyJitsi.dispose()}catch(e){}window.academyJitsi=null}
+const publicUrl=`https://${VIDEO_DOMAIN}/NoorQuran-${id}#userInfo.displayName=${encodeURIComponent(JSON.stringify(me.name||"Academy User"))}&config.prejoinPageEnabled=false`;
+app.innerHTML=head()+`<div class="wrap"><div class="row"><h2>${esc(cls.title)}</h2><button class="btn sm alt" id="leave-meeting">Leave class</button></div><p class="note">Live Quran class · Please allow your camera and microphone when prompted.</p><div id="jitsi-host" aria-label="Live video class"></div><p id="meeting-error" class="err" hidden></p></div>`;
+bindLo();
+$("#leave-meeting").onclick=()=>{if(window.academyJitsi){try{window.academyJitsi.executeCommand("hangup")}catch(e){}try{window.academyJitsi.dispose()}catch(e){}window.academyJitsi=null}location.hash="#/app"};
+try{
+ const {data:{session}}=await db.auth.getSession();
+ const tokenResponse=await fetch("/api/video?room="+encodeURIComponent(id),{headers:{Authorization:"Bearer "+session.access_token}});
+ if(tokenResponse.ok){
+  const tokenData=await tokenResponse.json();
+  if(tokenData.url){
+   const frame=document.createElement("iframe");frame.title="Live Quran class";frame.allow="camera; microphone; display-capture; fullscreen; autoplay";frame.src=tokenData.url;$("#jitsi-host").appendChild(frame);return;
+  }
+ }
+}catch(e){}
+try{
+ await new Promise((resolve,reject)=>{
+  if(window.JitsiMeetExternalAPI)return resolve();
+  const script=document.createElement("script");script.src="https://"+VIDEO_DOMAIN+"/external_api.js";script.async=true;
+  script.onload=()=>window.JitsiMeetExternalAPI?resolve():reject(new Error("Jitsi API did not load"));
+  script.onerror=()=>reject(new Error("Could not load Jitsi Meet"));
+  document.head.appendChild(script);
+ });
+ const api=new window.JitsiMeetExternalAPI(VIDEO_DOMAIN,{
+  roomName:"NoorQuran-"+id,parentNode:$("#jitsi-host"),width:"100%",height:"100%",
+  userInfo:{displayName:me.name||"Academy User"},
+  configOverwrite:{prejoinPageEnabled:false,disableDeepLinking:true},
+  interfaceConfigOverwrite:{TOOLBAR_BUTTONS:["microphone","camera","closedcaptions","desktop","fullscreen","hangup","chat","raisehand","tileview"]}
+ });
+ window.academyJitsi=api;
+ api.addEventListener("readyToClose",()=>{try{api.dispose()}catch(e){}window.academyJitsi=null;location.hash="#/app"});
+}catch(e){
+ const box=$("#meeting-error");box.hidden=false;box.textContent="Video could not be embedded. You can still try opening the free Jitsi room in a new tab.";
+ const link=document.createElement("a");link.href=publicUrl;link.target="_blank";link.rel="noopener noreferrer";link.textContent="Open Jitsi Meet";link.className="btn";$("#jitsi-host").appendChild(link);
+}
+}
 
 async function route(){const q=new URLSearchParams(location.search).get("paid");if(q&&ok){const {data:{session}}=await db.auth.getSession();if(session)await fetch("/api/pay?session_id="+encodeURIComponent(q));history.replaceState(null,"",location.pathname+"#/app")}
 const h=location.hash;document.documentElement.dir="ltr";document.documentElement.lang="en";
