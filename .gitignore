@@ -1,0 +1,11 @@
+.env
+.env.*
+!.env.example
+.vercel/
+node_modules/
+*.pem
+*.key
+secrets.json
+*.log
+.DS_Store
+Thumbs.db
