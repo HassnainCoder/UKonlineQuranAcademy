@@ -7,6 +7,7 @@
 <script type="application/ld+json">{"@context":"https://schema.org","@type":"EducationalOrganization","name":"Noor Quran Academy","description":"Online one-to-one Quran classes: Nazra, Tajweed, Hifz and Translation.","offers":{"@type":"Offer","name":"Free trial class","price":"0"}}</script>
 <link href="https://fonts.googleapis.com/css2?family=Amiri:wght@400;700&family=Figtree:wght@400;600&family=Fraunces:opsz,wght@9..144,600;700&family=Noto+Nastaliq+Urdu:wght@400;600&display=swap" rel="stylesheet">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/livekit-client/dist/livekit-client.umd.min.js"></script>
 <style>
 :root{--g:#0e3b35;--s:#e0a526;--bg:#f3f7f6;--t:#12201e;--m:#5b6b68}
 *{box-sizing:border-box}body{margin:0;font:16px/1.6 Figtree,system-ui,sans-serif;background:var(--bg);color:var(--t)}
@@ -23,7 +24,7 @@ table{width:100%;border-collapse:collapse;background:#fff;font-size:14px}th,td{p
 .ok{background:#dff3e6;padding:12px;border-radius:8px}.err{background:#fde4e1;padding:12px;border-radius:8px}.scroll{overflow-x:auto}
 .tag{padding:2px 10px;border-radius:99px;background:#dbe5e3;font-size:13px}.tag.done{background:#cfeedd}.tag.absent,.tag.cancelled{background:#fbd9d4}
 .row{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;align-items:center}
-#jitsi-host{width:100%;height:78vh;min-height:420px;border:0;border-radius:10px;overflow:hidden;background:#000}#jitsi-host iframe{width:100%;height:100%;border:0;border-radius:10px;background:#000}iframe{width:100%;height:78vh;border:0;border-radius:10px;background:#000}:focus-visible{outline:3px solid var(--s);outline-offset:2px}
+#livekit-host{width:100%;height:78vh;min-height:420px;border-radius:12px;overflow:hidden;background:#101b19;padding:12px;display:flex;flex-direction:column;gap:12px}#livekit-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;overflow:auto;flex:1;min-height:0}.lk-tile{position:relative;min-height:180px;background:#20302c;border:1px solid #ffffff22;border-radius:10px;overflow:hidden;display:flex;align-items:center;justify-content:center}.lk-tile video{width:100%;height:100%;min-height:180px;object-fit:contain;background:#000}.lk-tile audio{display:none}.lk-name{position:absolute;bottom:8px;left:8px;background:#000a;color:#fff;padding:4px 9px;border-radius:6px;font-size:13px}.lk-controls{display:flex;gap:8px;flex-wrap:wrap}#livekit-status{color:#fff;padding:4px 2px}iframe{width:100%;height:78vh;border:0;border-radius:10px;background:#000}:focus-visible{outline:3px solid var(--s);outline-offset:2px}
 html{scroll-behavior:smooth}html[lang=ur] body{font-family:"Noto Nastaliq Urdu",Figtree,serif;line-height:2}html[lang=ur] h1,html[lang=ur] h2,html[lang=ur] h3{font-family:"Noto Nastaliq Urdu",Amiri,serif;line-height:1.9}
 .btn.ghost{background:transparent;color:#fff;border:2px solid #ffffff55}.hg{display:grid;grid-template-columns:1.3fr 1fr;gap:30px;align-items:center}
 .iqra{text-align:center;border:1px solid #ffffff2e;border-radius:50% 50% 12px 12px;padding:40px 20px;background:radial-gradient(circle at 50% 30%,#1c5a52,#0b2f2a)}
@@ -53,7 +54,7 @@ html[lang=ar] body{font-family:Amiri,serif;font-size:18px;line-height:1.9}html[l
 <script>
 // ====== SETTINGS ======
 const SUPABASE_URL="https://dxpryoqmzzezxfosasqx.supabase.co", SUPABASE_KEY="sb_publishable_IFpvWwrotIBNJt_ZLupZ1g_DDiqsKPD";
-const VIDEO_DOMAIN="meet.jit.si", ACADEMY="Noor Quran Academy";
+const ACADEMY="Noor Quran Academy";
 const ONLINE_PAY=false; // Stripe lagane ke baad true karein
 const PAY_INFO="Bank transfer / mobile wallet / PayPal: add your payment details here. After paying, click 'I have paid' and enter the transaction ID.";
 const CONTACT_EMAIL="hello@yourdomain.com";
@@ -224,46 +225,57 @@ for(let i=0;i<(days.length?w*7:1);i++){const dt=new Date(st.getTime()+i*864e5);i
 const {error}=await db.from("classes").insert(rows);if(error)toast(error.message,"err");admin("classes")}}
 
 async function room(id){
-if(!me){location.hash="#/login";return}
-if(!/^[a-f0-9]{32}$/.test(id)){app.innerHTML=head()+`<div class="wrap"><p class="err">Invalid class link.</p></div>`;bindLo();return}
-const {data:cls,error}=await db.from("classes").select("title,status").eq("room",id).maybeSingle();
-if(error||!cls){app.innerHTML=head()+`<div class="wrap"><p class="err">Class not found, or you are not allowed to join it.</p></div>`;bindLo();return}
-if(cls.status!=="scheduled"){app.innerHTML=head()+`<div class="wrap"><p class="err">This class is not currently scheduled. Please contact your teacher or admin.</p><a class="btn alt" href="#/app">Back to dashboard</a></div>`;bindLo();return}
-if(window.academyJitsi){try{window.academyJitsi.dispose()}catch(e){}window.academyJitsi=null}
-const publicUrl=`https://${VIDEO_DOMAIN}/NoorQuran-${id}#userInfo.displayName=${encodeURIComponent(JSON.stringify(me.name||"Academy User"))}&config.prejoinPageEnabled=false`;
-app.innerHTML=head()+`<div class="wrap"><div class="row"><h2>${esc(cls.title)}</h2><button class="btn sm alt" id="leave-meeting">Leave class</button></div><p class="note">Live Quran class · Please allow your camera and microphone when prompted.</p><div id="jitsi-host" aria-label="Live video class"></div><p id="meeting-error" class="err" hidden></p></div>`;
-bindLo();
-$("#leave-meeting").onclick=()=>{if(window.academyJitsi){try{window.academyJitsi.executeCommand("hangup")}catch(e){}try{window.academyJitsi.dispose()}catch(e){}window.academyJitsi=null}location.hash="#/app"};
-try{
- const {data:{session}}=await db.auth.getSession();
- const tokenResponse=await fetch("/api/video?room="+encodeURIComponent(id),{headers:{Authorization:"Bearer "+session.access_token}});
- if(tokenResponse.ok){
-  const tokenData=await tokenResponse.json();
-  if(tokenData.url){
-   const frame=document.createElement("iframe");frame.title="Live Quran class";frame.allow="camera; microphone; display-capture; fullscreen; autoplay";frame.src=tokenData.url;$("#jitsi-host").appendChild(frame);return;
+ if(!me){location.hash="#/login";return}
+ if(!/^[a-f0-9]{32}$/.test(id)){app.innerHTML=head()+`<div class="wrap"><p class="err">Invalid class link.</p></div>`;bindLo();return}
+ const {data:cls,error}=await db.from("classes").select("title,status").eq("room",id).maybeSingle();
+ if(error||!cls){app.innerHTML=head()+`<div class="wrap"><p class="err">Class not found, or you are not allowed to join it.</p></div>`;bindLo();return}
+ if(cls.status!=="scheduled"){app.innerHTML=head()+`<div class="wrap"><p class="err">This class is not currently scheduled. Please contact your teacher or admin.</p><a class="btn alt" href="#/app">Back to dashboard</a></div>`;bindLo();return}
+ if(window.academyLiveKitRoom){try{await window.academyLiveKitRoom.disconnect()}catch(e){}window.academyLiveKitRoom=null}
+ app.innerHTML=head()+`<div class="wrap"><div class="row"><h2>${esc(cls.title)}</h2><div class="lk-controls"><button class="btn sm alt" id="toggle-mic">Mute microphone</button><button class="btn sm alt" id="toggle-camera">Turn camera off</button><button class="btn sm" id="leave-meeting">Leave class</button></div></div><p class="note">Live Quran class · Please allow camera and microphone access when prompted.</p><div id="livekit-host"><div id="livekit-status">Connecting to secure classroom…</div><div id="livekit-grid"></div></div><p id="meeting-error" class="err" hidden></p></div>`;
+ bindLo();
+ let lkRoom=null, micEnabled=true, cameraEnabled=true;
+ const status=$("#livekit-status"), grid=$("#livekit-grid"), errorBox=$("#meeting-error");
+ const showError=message=>{errorBox.hidden=false;errorBox.textContent=message;status.textContent="Classroom unavailable";};
+ const tileFor=participant=>{
+  const key="lk-"+String(participant.identity).replace(/[^a-zA-Z0-9_-]/g,"");
+  let tile=document.getElementById(key);
+  if(!tile){tile=document.createElement("div");tile.className="lk-tile";tile.id=key;const label=document.createElement("span");label.className="lk-name";label.textContent=participant.name||"Academy participant";tile.appendChild(label);grid.appendChild(tile)}
+  return tile;
+ };
+ const attachTrack=(track,participant)=>{
+  const tile=tileFor(participant), element=track.attach();
+  if(track.kind===LivekitClient.Track.Kind.Video){element.autoplay=true;element.playsInline=true;element.muted=participant===lkRoom?.localParticipant}
+  tile.insertBefore(element,tile.firstChild);
+ };
+ try{
+  const {data:{session}}=await db.auth.getSession();
+  if(!session){location.hash="#/login";return}
+  const tokenResponse=await fetch("/api/video?room="+encodeURIComponent(id),{headers:{Authorization:"Bearer "+session.access_token}});
+  const tokenData=await tokenResponse.json().catch(()=>({}));
+  if(!tokenResponse.ok)throw new Error(tokenData.error||"Could not create a secure class connection.");
+  if(!window.LivekitClient)throw new Error("LiveKit video library could not load. Please refresh and try again.");
+  lkRoom=new LivekitClient.Room({adaptiveStream:true,dynacast:true});
+  window.academyLiveKitRoom=lkRoom;
+  lkRoom.on(LivekitClient.RoomEvent.ParticipantConnected,participant=>tileFor(participant));
+  lkRoom.on(LivekitClient.RoomEvent.ParticipantDisconnected,participant=>{const tile=document.getElementById("lk-"+String(participant.identity).replace(/[^a-zA-Z0-9_-]/g,""));if(tile)tile.remove()});
+  lkRoom.on(LivekitClient.RoomEvent.TrackSubscribed,(track,publication,participant)=>attachTrack(track,participant));
+  lkRoom.on(LivekitClient.RoomEvent.TrackUnsubscribed,track=>track.detach().forEach(element=>element.remove()));
+  lkRoom.on(LivekitClient.RoomEvent.Disconnected,()=>{if(status)status.textContent="You have disconnected from the class."});
+  await lkRoom.connect(tokenData.serverUrl,tokenData.token);
+  status.textContent="Connected · Live Quran class";
+  tileFor(lkRoom.localParticipant);
+  await lkRoom.localParticipant.enableCameraAndMicrophone();
+  for(const publication of lkRoom.localParticipant.trackPublications.values()){
+   if(publication.track)attachTrack(publication.track,lkRoom.localParticipant);
   }
+  $("#toggle-mic").onclick=async()=>{micEnabled=!micEnabled;await lkRoom.localParticipant.setMicrophoneEnabled(micEnabled);$("#toggle-mic").textContent=micEnabled?"Mute microphone":"Unmute microphone"};
+  $("#toggle-camera").onclick=async()=>{cameraEnabled=!cameraEnabled;await lkRoom.localParticipant.setCameraEnabled(cameraEnabled);$("#toggle-camera").textContent=cameraEnabled?"Turn camera off":"Turn camera on"};
+  $("#leave-meeting").onclick=async()=>{if(window.academyLiveKitRoom){await window.academyLiveKitRoom.disconnect();window.academyLiveKitRoom=null}location.hash="#/app"};
+ }catch(e){
+  if(lkRoom){try{await lkRoom.disconnect()}catch(ignore){}}
+  if(window.academyLiveKitRoom===lkRoom)window.academyLiveKitRoom=null;
+  showError(e.message||"Video class could not be started. Please contact the academy admin.");
  }
-}catch(e){}
-try{
- await new Promise((resolve,reject)=>{
-  if(window.JitsiMeetExternalAPI)return resolve();
-  const script=document.createElement("script");script.src="https://"+VIDEO_DOMAIN+"/external_api.js";script.async=true;
-  script.onload=()=>window.JitsiMeetExternalAPI?resolve():reject(new Error("Jitsi API did not load"));
-  script.onerror=()=>reject(new Error("Could not load Jitsi Meet"));
-  document.head.appendChild(script);
- });
- const api=new window.JitsiMeetExternalAPI(VIDEO_DOMAIN,{
-  roomName:"NoorQuran-"+id,parentNode:$("#jitsi-host"),width:"100%",height:"100%",
-  userInfo:{displayName:me.name||"Academy User"},
-  configOverwrite:{prejoinPageEnabled:false,disableDeepLinking:true},
-  interfaceConfigOverwrite:{TOOLBAR_BUTTONS:["microphone","camera","closedcaptions","desktop","fullscreen","hangup","chat","raisehand","tileview"]}
- });
- window.academyJitsi=api;
- api.addEventListener("readyToClose",()=>{try{api.dispose()}catch(e){}window.academyJitsi=null;location.hash="#/app"});
-}catch(e){
- const box=$("#meeting-error");box.hidden=false;box.textContent="Video could not be embedded. You can still try opening the free Jitsi room in a new tab.";
- const link=document.createElement("a");link.href=publicUrl;link.target="_blank";link.rel="noopener noreferrer";link.textContent="Open Jitsi Meet";link.className="btn";$("#jitsi-host").appendChild(link);
-}
 }
 
 async function route(){const q=new URLSearchParams(location.search).get("paid");if(q&&ok){const {data:{session}}=await db.auth.getSession();if(session)await fetch("/api/pay?session_id="+encodeURIComponent(q));history.replaceState(null,"",location.pathname+"#/app")}
