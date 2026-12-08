@@ -14,10 +14,13 @@ module.exports = async (req, res) => {
   const {
     LIVEKIT_URL,
     LIVEKIT_API_KEY,
-    LIVEKIT_API_SECRET,
-    SUPABASE_URL,
-    SUPABASE_ANON_KEY
+    LIVEKIT_API_SECRET
   } = process.env;
+  // These are public Supabase project settings already used by the browser client.
+  const SUPABASE_URL = process.env.SUPABASE_URL || "https://dxpryoqmzzezxfosasqx.supabase.co";
+  const SUPABASE_ANON_KEY = process.env.SUPABASE_ANON_KEY ||
+    process.env.SUPABASE_PUBLISHABLE_KEY ||
+    "sb_publishable_IFpvWwrotIBNJt_ZLupZ1g_DDiqsKPD";
 
   if (!LIVEKIT_URL || !LIVEKIT_API_KEY || !LIVEKIT_API_SECRET) {
     return res.status(503).json({
